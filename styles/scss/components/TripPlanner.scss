@@ -1,0 +1,175 @@
+.TripPlanner
+{
+  position: absolute;
+  z-index: 3;
+  bottom: $gutter;
+  left: $gutter;
+  width: min(25rem, calc(100% - #{$gutter * 2}));
+  max-height: min(72vh, 42rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: $border-default;
+  border-radius: $gutter-mini;
+  background: rgba(23, 25, 31, 0.96);
+  color: #f3f4f6;
+  box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.4);
+  font-size: 0.8125rem;
+
+  &--collapsed
+  {
+    width: auto;
+  }
+
+  &-header
+  {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $gutter-mini;
+    padding: $gutter-mini $gutter/2;
+    background: rgba(34, 37, 45, 0.98);
+    border-bottom: $border-default;
+
+    h2
+    {
+      margin: 0;
+      font-size: 0.8125rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    button
+    {
+      color: inherit;
+      background: transparent;
+      border: $border-default;
+      border-radius: $gutter-mini;
+      padding: 0 $gutter-mini;
+      cursor: pointer;
+    }
+  }
+
+  &-body
+  {
+    overflow: auto;
+    padding: $gutter-mini;
+  }
+
+  &-disclaimer
+  {
+    margin: 0 0 $gutter-mini;
+    color: #ffd166;
+    font-size: 0.6875rem;
+  }
+
+  form
+  {
+    display: grid;
+    gap: $gutter-mini;
+
+    label
+    {
+      display: grid;
+      gap: 0.15rem;
+      min-width: 0;
+      color: #c4c9d2;
+      font-size: 0.6875rem;
+    }
+
+    input
+    {
+      min-width: 0;
+      width: 100%;
+      padding: $gutter-mini;
+      border: 1px solid #555a67;
+      border-radius: $gutter-mini;
+      background: #22252d;
+      color: #f3f4f6;
+      font: inherit;
+    }
+
+    button
+    {
+      padding: $gutter-mini;
+      border: 1px solid #7d8798;
+      border-radius: $gutter-mini;
+      background: #343843;
+      color: inherit;
+      cursor: pointer;
+
+      &:disabled
+      {
+        cursor: wait;
+        opacity: 0.65;
+      }
+    }
+  }
+
+  &-options
+  {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: $gutter-mini;
+  }
+
+  &-error
+  {
+    margin: $gutter-mini 0 0;
+    color: #ff9a9a;
+  }
+
+  &-result
+  {
+    margin-top: $gutter-mini;
+    padding-top: $gutter-mini;
+    border-top: $border-default;
+
+    p
+    {
+      margin: $gutter-mini 0;
+      color: #c4c9d2;
+      font-size: 0.6875rem;
+    }
+
+    ol
+    {
+      display: grid;
+      gap: $gutter-mini;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    li
+    {
+      display: grid;
+      grid-template-columns: 0.625rem minmax(0, 1fr);
+      align-items: start;
+      gap: $gutter-mini;
+    }
+  }
+
+  &-lineSwatch
+  {
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-top: 0.2rem;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+  }
+
+  &-stops
+  {
+    display: block;
+    color: #c4c9d2;
+    overflow-wrap: anywhere;
+  }
+
+  button:focus-visible,
+  input:focus-visible
+  {
+    outline: 2px solid #86b7fe;
+    outline-offset: 2px;
+  }
+}

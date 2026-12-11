@@ -18,6 +18,12 @@ Much of the backend of the project, including the NoSQL database, authentificati
 
 The maps themselves are powered by [Mapbox GL](https://docs.mapbox.com/mapbox-gl-js/guides/).
 
+## Transit planning previews
+
+Maps include a station-density ranking and a heuristic view of high-density stations served by fewer lines. Station statistics are loaded when a station is opened; scores that have not been loaded are shown as pending. The opportunity ranking is not a prediction of MetroDreamin's overall score or actual ridership.
+
+The trip planner geocodes entered addresses with Mapbox and estimates journeys over the map's lines using each mode's configured speed, a configurable assumed headway, and transfer/walking penalties. The app does not store service schedules, so arrival and departure times are illustrative rather than timetable-based.
+
 ## Project Structure
 
 ### App routes: `pages/`

@@ -23,6 +23,8 @@ import { GradeUpdate } from '/components/GradeUpdate.js';
 import { InterchangeAdd } from '/components/InterchangeAdd.js';
 import { Revenue } from '/components/Revenue.js';
 
+const STATION_STATS_TIMEOUT_MS = 20000;
+
 export class Station extends React.Component {
   // TODO: when station that is focused is updated, the state of name and nameChanging should reset
 
@@ -33,6 +35,8 @@ export class Station extends React.Component {
       stationId: this.props.station.id,
       gettingData: false,
       gettingDensity: false,
+      infoError: false,
+      densityError: false,
       showInfo: false,
       openInterchangeAdd: false,
       openGradeUpdate: false,
@@ -83,6 +87,23 @@ export class Station extends React.Component {
     });
   }
 
+  handleRetryStats() {
+    const station = this.props.station;
+    const needsInfo = (!station.info || station.info.noData) &&
+                      (!this.state.tempInfo || this.state.tempInfo.noData);
+    const needsDensity = !station.densityInfo && !this.state.tempDensity;
+
+    this.setState({
+      infoError: false,
+      densityError: false,
+      gettingData: needsInfo,
+      gettingDensity: needsDensity
+    }, () => {
+      if (needsInfo) this.getInfo();
+      if (needsDensity) this.getDensity();
+    });
+  }
+
   getDensity() {
     const station = floatifyStationCoord(this.props.station);
 
@@ -90,27 +111,39 @@ export class Station extends React.Component {
 
     const { lat, lng } = station;
     const r = 0.5;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), STATION_STATS_TIMEOUT_MS);
+
+    this.setState({ gettingDensity: true, densityError: false });
 
     fetch(`${GEOSPATIAL_API_BASEURL}/density`, {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ lat, lng, r })
-    }).then(resp => resp.json())
+    }).then(resp => {
+        if (!resp.ok) throw new Error(`Density request failed (${resp.status})`);
+        return resp.json();
+      })
       .then(respJson => {
-        if (this.props.viewOnly) {
-          this.setState({ tempDensity: respJson });
-        } else {
+        if (!this.props.viewOnly) {
           this.props.onStationInfoChange(station.id, { densityInfo: respJson },  true);
         }
+        if (this.props.station.id !== station.id) return;
         this.setState({
-          gettingDensity: false
+          gettingDensity: false,
+          tempDensity: respJson,
+          densityError: false
         });
       })
-      .catch(e => console.warn('Error getting density:', e));
-
-    this.setState({ gettingDensity: true });
+      .catch(e => {
+        console.warn('Error getting density:', e);
+        if (this.props.station.id !== station.id) return;
+        this.setState({ gettingDensity: false, densityError: true });
+      })
+      .finally(() => window.clearTimeout(timeoutId));
   }
 
   getInfo() {
@@ -147,6 +180,7 @@ export class Station extends React.Component {
     }
 
     const buildingQuery = `https://overpass-api.de/api/interpreter?data=[out:json];(node[building](${bbox});way[building](${bbox});relation[building](${bbox}););out;>;out skel;`;
+    this.setState({ gettingData: true, infoError: false });
     let buildingPromise = this.fetchAndHandleBuildings(encodeURI(buildingQuery));
 
     const parkQuery = `https://overpass-api.de/api/interpreter?data=[out:json];(node[leisure=park](${bbox});way[leisure=park](${bbox});relation[leisure=park](${bbox}););out;>;out skel;`;
@@ -163,39 +197,31 @@ export class Station extends React.Component {
       const score = ((level + 1) * coverPercent) + (values[0].numNearbyBuildings / 20) + parkBonus;
       values[0].densityScore = Math.round(score);
 
-      if (this.props.viewOnly) {
-        this.setState({
-          tempInfo: values[0],
-          gettingData: false
-        });
-      } else {
+      if (!this.props.viewOnly) {
         this.props.onStationInfoChange(station.id, { info: values[0] },  true);
-        this.setState({
-          gettingData: false
-        });
       }
+      if (this.props.station.id !== station.id) return;
+      this.setState({
+        tempInfo: values[0],
+        gettingData: false,
+        infoError: false
+      });
     })
     .catch((error) => {
       console.error('Error getting station info:', error);
       const info = { noData: true };
-      this.props.onStationInfoChange(station.id, { info: info }, true);
-
-      if (error.status !== 400) {
-        // don't repeatedly send bad requests
-        this.setState({
-          gettingData: false
-        });
+      if (!this.props.viewOnly) {
+        this.props.onStationInfoChange(station.id, { info: info }, true);
       }
-    });
-
-    this.setState({
-      gettingData: true
+      if (this.props.station.id !== station.id) return;
+      this.setState({ gettingData: false, infoError: true });
     });
   }
 
   fetchAndHandleBuildings(encodedQuery) {
     return new Promise((resolve, reject) => {
       let req = new XMLHttpRequest();
+      req.timeout = STATION_STATS_TIMEOUT_MS;
 
       req.onload = () => {
         if (req.status !== 200) {
@@ -306,6 +332,9 @@ export class Station extends React.Component {
           statusText: req.statusText
         });
       };
+      req.ontimeout = function () {
+        reject({ status: 408, statusText: 'Request timed out' });
+      };
 
       req.open('GET', encodedQuery);
       req.send();
@@ -315,6 +344,7 @@ export class Station extends React.Component {
   fetchAndHandleParks(encodedQuery, bboxFeature) {
     return new Promise((resolve, reject) => {
       let req = new XMLHttpRequest();
+      req.timeout = STATION_STATS_TIMEOUT_MS;
       req.onload = () => {
         if (req.status !== 200) {
           reject({
@@ -371,6 +401,9 @@ export class Station extends React.Component {
           status: req.status,
           statusText: req.statusText
         });
+      };
+      req.ontimeout = function () {
+        reject({ status: 408, statusText: 'Request timed out' });
       };
 
       req.open('GET', encodedQuery);
@@ -804,6 +837,15 @@ export class Station extends React.Component {
           {this.renderPie()}
           {densityScore}
 
+          {this.state.gettingDensity && (
+            <div className="Station-loadingText" role="status">Loading population and employment estimates...</div>
+          )}
+          {this.state.densityError && (
+            <div className="Station-loadingText" role="alert">
+              Density estimates could not be loaded. <button className="Link" onClick={() => this.handleRetryStats()}>Retry</button>
+            </div>
+          )}
+
           <div className="Station-facts">
             {population}
             {employment}
@@ -813,11 +855,20 @@ export class Station extends React.Component {
       );
     } else if (this.state.gettingData || this.state.gettingDensity) {
       return (
-        <div className="Station-info Station-info--loading">
+        <div className="Station-info Station-info--loading" role="status">
           {renderSpinner('Station-spinner')}
           <div className="Station-loadingText">
             Crunching the data...
           </div>
+        </div>
+      );
+    } else if (this.state.infoError || this.state.densityError) {
+      return (
+        <div className="Station-info Station-info--loading" role="alert">
+          <div>Station statistics could not be loaded.</div>
+          {this.state.infoError && <div>Nearby building and land-use data is unavailable.</div>}
+          {this.state.densityError && <div>Population and employment estimates are unavailable.</div>}
+          <button className="Link" onClick={() => this.handleRetryStats()}>Retry statistics</button>
         </div>
       );
     }
@@ -872,13 +923,14 @@ export class Station extends React.Component {
 
   componentDidMount() {
     if (!this.state.gettingData && !this.props.station.isWaypoint) {
-      if (!this.props.station.info || this.props.station.info.noData) {
+      if ((!this.props.station.info || this.props.station.info.noData) &&
+          (!this.state.tempInfo || this.state.tempInfo.noData) && !this.state.infoError) {
         this.getInfo();
       }
     }
 
     if (!this.state.gettingDensity && !this.props.station.isWaypoint) {
-      if (!this.props.station.densityInfo && !this.state.tempDensity) {
+      if (!this.props.station.densityInfo && !this.state.tempDensity && !this.state.densityError) {
         this.getDensity();
       }
     }
@@ -896,15 +948,31 @@ export class Station extends React.Component {
     }, this.props.entranceAnimation ? FOCUS_ANIM_TIME : 0);
   }
 
-  componentDidUpdate() {
+  componentDidUpdate(prevProps) {
+    if (prevProps.station.id !== this.props.station.id) {
+      this.setState({
+        stationId: this.props.station.id,
+        name: '',
+        nameChanging: false,
+        gettingData: false,
+        gettingDensity: false,
+        infoError: false,
+        densityError: false,
+        tempInfo: null,
+        tempDensity: null
+      });
+      return;
+    }
+
     if (!this.state.gettingData && !this.props.station.isWaypoint) {
-      if (!this.props.station.info || this.props.station.info.noData) {
+      if ((!this.props.station.info || this.props.station.info.noData) &&
+          (!this.state.tempInfo || this.state.tempInfo.noData) && !this.state.infoError) {
         this.getInfo();
       }
     }
 
     if (!this.state.gettingDensity && !this.props.station.isWaypoint) {
-      if (!this.props.station.densityInfo && !this.state.tempDensity) {
+      if (!this.props.station.densityInfo && !this.state.tempDensity && !this.state.densityError) {
         this.getDensity();
       }
     }
@@ -912,16 +980,6 @@ export class Station extends React.Component {
     if (this.state.showInfo && this.props.station.isWaypoint) {
       this.setState({
         showInfo: false
-      });
-    }
-
-    if (this.props.station.id && this.state.stationId !== this.props.station.id) {
-      this.setState({
-        stationId: this.props.station.id,
-        name: '',
-        nameChanging: false,
-        tempInfo: null,
-        tempDensity: null
       });
     }
   }

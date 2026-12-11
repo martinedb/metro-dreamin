@@ -41,10 +41,12 @@ import { Revenue } from '/components/Revenue.js';
 import { ScorePanel } from '/components/ScorePanel.js';
 import { Share } from '/components/Share.js';
 import { Shortcut } from '/components/Shortcut.js';
+import { StationDensityDashboard } from '/components/StationDensityDashboard.js';
 import { StarAndCount } from '/components/StarAndCount.js';
 import { Station } from '/components/Station.js';
 import { Title } from '/components/Title.js';
 import { Toggle } from '/components/Toggle.js';
+import { TripPlanner } from '/components/TripPlanner.js';
 import { UserIcon } from '/components/UserIcon.js';
 import { CheckBox } from '/components/CheckBox.js';
 
@@ -329,6 +331,22 @@ export function System({ownerDocData = {},
       category: 'System',
       action: `Show ${system.stations?.[id]?.isWaypoint ? 'Waypoint' : 'Station'}`
     });
+  }
+
+  const handleDashboardStationSelect = (id) => {
+    const station = system.stations?.[id];
+    if (map && station) {
+      const lat = Number(station.lat);
+      const lng = Number(station.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        map.flyTo({
+          center: [lng, lat],
+          zoom: Math.max(map.getZoom(), 13),
+          duration: 750
+        });
+      }
+    }
+    handleStopClick(id);
   }
 
   const handleLineClick = (id) => {
@@ -718,6 +736,12 @@ export function System({ownerDocData = {},
                  onToggleMapStyle={triggerAllChanged}
                  preToggleMapStyle={preToggleMapStyle}
                  postChangingAll={postChangingAll} />
+
+            {!isFullscreen && systemLoaded && (
+              <StationDensityDashboard system={system} onStationSelect={handleDashboardStationSelect} />
+            )}
+
+            {!isFullscreen && systemLoaded && <TripPlanner system={system} />}
 
             {!isFullscreen && systemLoaded && renderActions()}
 
